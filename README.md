@@ -8,7 +8,7 @@ Lead one of 20 countries through 20 years of AI (2027 to 2046), a quarter at a t
 | File | What's in it |
 |---|---|
 | `data.js` | Starting facts for each country, with sources. Estimates are marked |
-| `news.js` | Headlines, company updates and decisions. Add your own here |
+| `news.js` | Headlines, company updates and decisions. Add your own here; `IDEAS` holds the ready-made ones players can pick |
 | `engine.js` | The economy and happiness model |
 | `wire.js` | Picks each quarter's news and applies it |
 | `app.js`, `style.css` | The screen |

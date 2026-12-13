@@ -58,12 +58,22 @@
     if (x.world) for (const k in w.c) if (k !== w.player) S.apply(w.c[k], x.world);
     w.ask = null; w.log[w.log.length - 1].items.push({ kind:"choice", text:`${q.title}. You chose: ${o[0].replace(/^./, c => c.toLowerCase())}`, fx:o[2] });
   }
-  // a headline written by the player
+  // six ready-made headlines the player has not run yet: three good, three bad. Uses Math.random so browsing never changes the game's luck.
+  function ideas(w, seen = []) {
+    const d = COUNTRIES.find(c => c.id === w.player), ran = new Set((w.log || []).flatMap(l => l.items.filter(i => i.kind === "yours").map(i => i.text)));
+    const all = IDEAS.map(([t, topic, v, where]) => ({ text: fill(t, d), topic, v, where: where || "home" })).filter(x => !ran.has(x.text));
+    return [1, -1].flatMap(sign => {
+      const mix = all.filter(x => x.v * sign > 0).map(x => [seen.includes(x.text) ? 1 : 0, Math.random(), x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), out = [];
+      for (const x of mix) if (out.length < 3 && !out.some(o => o.topic === x.topic)) out.push(x); // three different subjects
+      return out;
+    });
+  }
+  // a headline picked or written by the player
   function write(w, { text, topic, tone, size, where }) {
     const fx = { [topic]: (tone === "good" ? 1 : -1) * size };
     if (where === "world") for (const k in w.c) S.apply(w.c[k], fx); else S.apply(w.c[w.player], fx);
     if (!w.log) w.log = []; if (!w.log.length) w.log.push({ t: 0, corp: null, items: [], early: true });
     w.log[w.log.length - 1].items.push({ kind:"yours", text, fx, where }); w.wrote = (w.wrote || 0) + 1;
   }
-  root.Wire = { turn, answer, write, canPick, the };
+  root.Wire = { turn, answer, write, canPick, the, ideas };
 })(typeof window !== "undefined" ? window : globalThis);

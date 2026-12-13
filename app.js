@@ -85,7 +85,7 @@
   function news() {
     const maxY = Math.floor(Math.max(0, w.t - 1) / 4), qs = w.log.filter(l => Math.floor(l.t / 4) === year).reverse();
     const a = w.hist[year * 4], b = w.hist[Math.min(w.t, year * 4 + 4)], ch = b && a ? b[w.player].H - a[w.player].H : 0;
-    return `<section class="card" aria-label="News"><div class="head"><h2>The news</h2><button class="link" data-do="write" ${w.t >= S.QUARTERS ? "hidden" : ""}>Write a headline</button></div>
+    return `<section class="card" aria-label="News"><div class="head"><h2>The news</h2><button class="link" data-do="write" ${w.t >= S.QUARTERS ? "hidden" : ""}>Pick or write a headline</button></div>
       <div class="yr" style="margin-top:10px"><button data-yr="-1" aria-label="Earlier year" ${year <= 0 ? "disabled" : ""}>‹</button><b>${2027 + year}</b><button data-yr="1" aria-label="Later year" ${year >= maxY ? "disabled" : ""}>›</button>${w.t ? `<span class="small ${dir(ch, true, 2)}" style="margin-left:auto">Happiness ${sgn(ch, 2)}</span>` : ""}</div>
       ${qs.length ? `<div class="qs">${qs.map(l => `<div class="qtr"><h3>${qName(l.t)}</h3>${l.corp ? `<dl><div><dt>Laid off by AI</dt><dd>${people(l.corp.layoffs)}</dd></div><div><dt>New jobs</dt><dd>${people(l.corp.hires)}</dd></div><div><dt>New companies</dt><dd>${people(l.corp.firms)}</dd></div><div><dt>New products</dt><dd>${l.corp.products}</dd></div><div><dt>Productivity</dt><dd>${sgn(l.corp.prod, 1, "%")}</dd></div></dl>` : ""}
         ${l.items.map(i => `<div class="it ${i.kind}"><span class="src">${i.kind === "away" ? `Elsewhere ${i.flag}` : SRC[i.kind] + (i.sector && !["New company"].includes(i.sector) ? `, ${i.sector.toLowerCase()}` : "") + (i.kind === "yours" && i.where === "world" ? ", worldwide" : "")}</span><p>${esc(i.text)}</p>${i.kind === "away" ? "" : tags(i.fx)}</div>`).join("")}</div>`).join("")}</div>
@@ -141,28 +141,40 @@
   function next() { if (w.t >= S.QUARTERS || w.ask) return; Wire.turn(w); year = Math.floor((w.t - 1) / 4); if (w.ask || w.t >= S.QUARTERS) stop(); save(); render(); if (w.ask) { toast("A decision needs you"); if (innerWidth < 1000) $(".ask").scrollIntoView({ block:"start", behavior:"smooth" }); } if (w.t >= S.QUARTERS) end(); }
   function openDlg(h) { const d = $("#dlg"); d.innerHTML = h; if (!d.open) d.showModal(); }
   function writeDlg() {
-    stop(); top(); if (w.wroteAt === w.t) return toast("One headline a quarter. Move on, then write another.");
+    stop(); top(); if (w.wroteAt === w.t) return toast("One headline a quarter. Move on, then run another.");
     const r = (n, o, c) => `<div class="opts">${o.map(([v, l]) => `<label><input type="radio" name="${n}" value="${v}" ${v === c ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>`;
-    openDlg(`<form id="wf"><h2 id="dlg-t">Write a headline</h2><p>It runs today and pushes on next quarter. You decide what it does.</p>
-      <div class="f"><label for="ht">Headline</label><input type="text" id="ht" maxlength="110" required autocomplete="off" placeholder="Town choir beats robot choir in final"></div>
+    openDlg(`<form id="wf"><h2 id="dlg-t">Pick or write a headline</h2><p>It runs today and pushes on next quarter. Pick one below, or <button class="link" type="button" data-do="own">write your own</button>.</p>
+      <div class="ideas" id="ideas"></div><button class="link" type="button" data-do="more">Show six others</button>
+      <div class="f"><label for="ht">Your headline. Change the words or write your own.</label><input type="text" id="ht" maxlength="110" required autocomplete="off" placeholder="Type a headline, or pick one above"></div>
       <div class="f"><b>Is it good or bad news?</b>${r("tone", [["good","Good"],["bad","Bad"]], "good")}</div>
       <div class="f"><b>What does it affect?</b>${r("topic", [["jobs","Jobs"],["prices","Prices"],["mood","Mood"],["calm","Politics"],["growth","Business"],["poor","Poor"],["middle","Middle class"],["upper","Upper class"]], "mood")}</div>
       <div class="f"><b>How big?</b>${r("size", [["1","Small"],["2","Big"],["3","Huge"]], "2")}</div>
       <div class="f"><b>Where?</b>${r("where", [["home",D(w.player).name],["world","The whole world"]], "home")}</div>
-      <div class="acts"><button class="btn go" type="submit">Publish</button><button class="btn" type="button" data-do="close">Cancel</button></div></form>`); $("#ht").focus();
+      <div class="acts"><button class="btn go" type="submit">Publish</button><button class="btn" type="button" data-do="close">Cancel</button></div></form>`); seen = []; showIdeas();
+  }
+  let picks = [], seen = [];
+  function showIdeas() {
+    if (seen.length > 36) seen = []; picks = Wire.ideas(w, seen); seen.push(...picks.map(x => x.text));
+    const row = (x, i) => `<button type="button" data-idea="${i}" aria-pressed="false"><b>${esc(x.text)}</b>${tags({ [x.topic]: x.v })}${x.where === "world" ? `<span class="small soft">Hits the whole world</span>` : ""}</button>`;
+    $("#ideas").innerHTML = [["Good news", 1], ["Bad news", -1]].map(([n, g]) => `<div><h3>${n}</h3>${picks.map((x, i) => x.v * g > 0 ? row(x, i) : "").join("")}</div>`).join("");
+  }
+  function useIdea(i) { // fills in the form, so it can still be changed before it runs
+    const x = picks[i], f = $("#wf").elements; $("#ht").value = x.text; f.tone.value = x.v > 0 ? "good" : "bad"; f.topic.value = x.topic; f.size.value = Math.abs(x.v); f.where.value = x.where;
+    document.querySelectorAll("[data-idea]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.idea === i));
   }
   function end() {
     const s = w.c[w.player], r = S.promises(s), n = r.filter(x => x.ok).length, d = D(w.player);
     const [t, p] = n === 6 ? ["You found the happy path", "Every promise kept, for all nine groups. Few get here."] : n === 5 ? ["So close", "One promise short of the happy path."] : n >= 3 ? ["A mixed future", "Life got better for some, and harder for others."] : n >= 1 ? ["A hard road", "AI arrived, and too many people were left to cope alone."] : ["The road not to take", "None of the six promises held."];
     const rank = COUNTRIES.map(c => [c.id, w.c[c.id].H - w.c[c.id].H0]).sort((a, b) => b[1] - a[1]).findIndex(x => x[0] === w.player) + 1;
     const best = s.h.map((v, i) => [v - s.h0[i], i]).sort((a, b) => b[0] - a[0]);
-    openDlg(`<h2 id="dlg-t">${t}</h2><p style="margin-top:6px">${p}</p><p style="margin-top:12px">Happiness in ${Wire.the(d)} went from ${s.H0.toFixed(1)} to <b>${s.H.toFixed(1)}</b>, the ${rank === 1 ? "biggest" : `number ${rank}`} gain among 20 countries. ${GROUPS[best[0][1]].name} gained the most (${sgn(best[0][0])}) and ${GROUPS[best[8][1]].name} the least (${sgn(best[8][0])}).${w.wrote ? ` You wrote ${w.wrote} of the headlines yourself.` : ""}</p>
+    openDlg(`<h2 id="dlg-t">${t}</h2><p style="margin-top:6px">${p}</p><p style="margin-top:12px">Happiness in ${Wire.the(d)} went from ${s.H0.toFixed(1)} to <b>${s.H.toFixed(1)}</b>, the ${rank === 1 ? "biggest" : `number ${rank}`} gain among 20 countries. ${GROUPS[best[0][1]].name} gained the most (${sgn(best[0][0])}) and ${GROUPS[best[8][1]].name} the least (${sgn(best[8][0])}).${w.wrote ? ` You ran ${w.wrote} of the headlines yourself.` : ""}</p>
       <ul class="prom" style="grid-template-columns:1fr;margin-top:18px">${r.map(x => `<li class="${x.ok ? "ok" : ""}"><span class="mk" aria-label="${x.ok ? "Kept" : "Missed"}">${x.ok ? "✓" : "×"}</span><span><b>${x.name}</b><small>${x.need}</small></span><span class="v">${x.now}</span></li>`).join("")}</ul>
       <div class="acts"><button class="btn go" data-do="same">Try again, same luck</button><button class="btn" data-do="reset">New country</button><button class="btn" data-do="close">Look around</button></div>`);
   }
   document.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return; const x = b.dataset;
     if (x.pick) return begin(x.pick);
+    if (x.idea) return useIdea(+x.idea);
     if (x.dial) { const s = w.c[w.player], to = +x.to, k = S.changeCost(s, x.dial, to); if (!k) return; if (!S.setDial(s, x.dial, to)) return toast(`That needs ${k} goodwill. You have ${s.goodwill.toFixed(1)}.`); save(); return render(); }
     if (x.view) { view = x.view; hot = -1; render(); return $(".mid").scrollIntoView({ block: "start", behavior: "smooth" }); }
     if (x.g) { hot = hot === +x.g ? -1 : +x.g; return render(); }
@@ -173,6 +185,8 @@
       case "year": stop(); do next(); while (w.t % 4 && !w.ask && w.t < S.QUARTERS); break;
       case "play": if (timer) stop(); else { next(); if (!w.ask && w.t < S.QUARTERS) timer = setInterval(next, 1900); } top(); break;
       case "write": writeDlg(); break;
+      case "more": showIdeas(); break;
+      case "own": $("#ht").focus(); $("#ht").scrollIntoView({ block:"center" }); break;
       case "end": end(); break;
       case "close": $("#dlg").close(); break;
       case "same": { const id = w.player, sd = w.seed0; $("#dlg").close(); begin(id, sd); break; }
